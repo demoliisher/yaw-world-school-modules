@@ -1,0 +1,3 @@
+# scratch work never enters the published repository
+.scratch/
+*.log
