@@ -1,7 +1,8 @@
 {
   "meta": {
     "school": "广东药科大学 中山校区",
-    "updatedAt": "2026-12-03",
+    "updatedAt": "2026-12-14",
+    "address": { "province": "广东省", "city": "中山市", "district": "" },
     "authors": [
       {
         "name": "demoliisher",
