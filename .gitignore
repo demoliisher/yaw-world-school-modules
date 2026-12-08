@@ -1,3 +1,8 @@
 # scratch work never enters the published repository
 .scratch/
 *.log
+
+# utils toolchain
+utils/assets/node_modules/
+utils/.credentials/
+__pycache__/

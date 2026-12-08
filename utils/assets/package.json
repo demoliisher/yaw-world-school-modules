@@ -1,0 +1,8 @@
+{
+  "name": "yaw-world-school-modules-utils",
+  "private": true,
+  "description": "Developer tools for building school mods; see README.md",
+  "dependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}
