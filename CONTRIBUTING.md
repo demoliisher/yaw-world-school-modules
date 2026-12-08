@@ -23,8 +23,10 @@ Thanks for publishing a school mod. The workflow is deliberately narrow:
 
 - **Do not touch `manifest.json`.** The manifest maps each hash prefix to the refs its file has
   been changed in (`{"<hash7>": ["<ref1>", "<ref2>"], …}`); it is maintained by the repository
-  owner only — after merging your PR the owner appends the merge ref (or creates the entry). A PR
-  that edits the manifest is closed without review.
+  owner only — after merging your PR the owner appends the merge ref (or creates the entry),
+  pushes, then runs `utils/purge.py` (jsDelivr serves `@main` from an edge cache for up to 12
+  hours; without the purge clients cannot see the new ref). A PR that edits the manifest is
+  closed without review.
 - Do not modify or delete other schools' files, the README, the LICENSE, or this document.
 
 ## How to build a mod

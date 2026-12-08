@@ -22,12 +22,17 @@ terminal.
    could not check. It is the algorithm prototype for the ywa in-app checker
    (`protocol.diff_against_mod` — raw server data in, a plain change report
    out; no writing, no mutation).
+4. **`purge.py`** — owner only, after a manifest commit is pushed: purges the
+   jsDelivr edge cache for `manifest.json` (up to 12 hours stale without it,
+   which is why clients could not see new refs) and verifies the CDN copy
+   against the local `manifest.json`. Exit code 0 = CDN fresh and matching.
 
 ```bash
 cd utils
 python -X utf8 login.py     # prompt for account/password, store sessions
 python -X utf8 update.py    # prompt for runMode & fence id, write/update the mod
 python -X utf8 check.py     # report the live-vs-published diff, write nothing
+python -X utf8 purge.py     # owner, after pushing a manifest commit: purge + verify
 ```
 
 On a new mod, `roads` and `meta.authors` are empty (see

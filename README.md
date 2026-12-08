@@ -28,7 +28,9 @@ manifest.json             the index — maintained by the repository owner only
   to read that version's file. Clients locate a mod as
   `https://cdn.jsdelivr.net/gh/demoliisher/yaw-world-school-modules@<ref>/collected/<hash7>.json`.
   The manifest is maintained by the repository owner only: after merging a PR, the owner appends
-  the PR's merge ref (or creates the entry).
+  the PR's merge ref (or creates the entry), pushes, and runs `utils/purge.py` — jsDelivr serves
+  the `@main` manifest from an edge cache for up to 12 hours, and clients cannot see a new ref
+  until it is purged.
 
 ## Mod file shape
 
