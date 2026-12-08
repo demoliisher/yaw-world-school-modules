@@ -1,26 +1,33 @@
 #!/usr/bin/env node
-// Bake `meta.address` — the campus's administrative segments — into one or more mod files.
+// Bake `meta.address` — the campus's address string as the official client would write it —
+// into one or more mod files.
 //
 //   node utils/bake-address.mjs                      # print for every collected/*.json
 //   node utils/bake-address.mjs collected/xx.json    # print for one file
-//   … add --write to splice the block into the file's meta
+//   … add --write to splice the value into the file's meta
 //
-// Segments come from one reverse geocode of the fence centroid (mean of the fence vertices,
-// already GCJ-02 — the same datum Amap wants). Amap first (`AMAP_WEB_KEY` in the environment,
-// the same Web-service key the Android client's `AMAP_WEB_KEY` build config carries); Nominatim
-// as the keyless fallback. The script **prints**, it does not invent: the author reads the
-// segments against the contract in README.md before splicing.
+// **The source of truth is the official client, not a geocoder.** A school's mod author opens
+// the official 运动世界 app's records page (运动世界校园版 → 我的 → 运动记录 → one record's
+// detail) for a run that person actually completed there, reads the address shown verbatim, and
+// bakes exactly that string. That is how this campus's own value was found ("中山市" — city
+// name only, no province prefix; the official server stores what its client shows and scores
+// runs against it unchanged). A geocoder answer can differ in spelling or level (districts,
+// provinces, full paths); the server record is the format that has already been accepted.
 //
-// The contract (README.md, "meta.address"): the three segments name administrative divisions at
-// province / prefecture-city / county level, **verbatim from the geocoder** — except that a level
-// with no administrative unit is the empty string. A 直筒子市 (中山、东莞: prefecture cities with
-// no county-level division) therefore records `district: ""`, never a town or street name. If the
-// geocoder answers the city name again in `district` or a street, the author blanks it.
+// This script therefore only *assists*: it prints the fence centroid and the reverse-geocode
+// segments as a cross-check hint (Amap first with `AMAP_WEB_KEY`, Nominatim keyless), then the
+// splice block — but the author should take the **string** from the records page when one is
+// available, and only fall back to the geocoder's city segment when it is not.
+//
+// The contract (README.md, "meta.address"): `meta.address` is one **string**, verbatim from the
+// official records page — usually the prefecture-city name ("中山市"), possibly "北京市" for a
+// Beijing campus (the client shows what its own geocoder produced; copy it, level included, or
+// the lack of one). It is a campus-level constant: the upload's `address` field rides the mod.
 //
 // Why a targeted splice instead of a JSON round-trip: policy objects are the server's
 // `runRuleModel` **verbatim** — `JSON.stringify` would rewrite `10.0` to `10` and silently break
-// that contract. The splice touches only the `meta.address` block; every other byte of the file
-// survives unchanged. (The file name check below still guards which file you are editing.)
+// that contract. The splice touches only the `meta.address` line; every other byte of the file
+// survives unchanged.
 //
 // No dependencies: Node ≥ 18, global fetch.
 
@@ -46,7 +53,13 @@ for (const path of targets) {
     continue;
   }
 
-  // Fence centroid: the mean of the ring vertices. GCJ-02 in, GCJ-02 out.
+  if (mod.meta.address !== undefined && typeof mod.meta.address !== "string") {
+    console.log(`  !! meta.address is not a string (${JSON.stringify(mod.meta.address)}) — the contract changed 2026-12-08; fix by hand`);
+    continue;
+  }
+
+  // Cross-check hint only: the geocoder's city segment, from the fence centroid (mean of the
+  // ring vertices, GCJ-02). The records page, when reachable, outranks this.
   const points = mod.fence.points;
   const lat = points.reduce((s, p) => s + p[0], 0) / points.length;
   const lng = points.reduce((s, p) => s + p[1], 0) / points.length;
@@ -59,26 +72,33 @@ for (const path of targets) {
     console.log("  (no AMAP_WEB_KEY in the environment — falling back to Nominatim)");
     segments = await nominatim(lat, lng);
   }
-  if (!segments) {
-    console.log("  !! every source failed; nothing to paste");
+  const hint = segments?.city || null;
+  if (hint) {
+    console.log(`  geocoder hint (city segment): ${JSON.stringify(hint)}`);
+  } else {
+    console.log("  !! every source failed; no hint — take the string from the official records page");
+  }
+
+  // The value: what the author read off the records page, or (no page access) the geocoder's
+  // city segment as the best available approximation.
+  const value = mod.meta.address ?? hint;
+  if (!value) {
+    console.log("  !! nothing to paste — read a record's address in the official app first");
     continue;
   }
-  console.log(`  raw: province=${JSON.stringify(segments.province)} city=${JSON.stringify(segments.city)} district=${JSON.stringify(segments.district)}`);
-
-  const block = `    "address": { "province": ${JSON.stringify(segments.province)}, "city": ${JSON.stringify(segments.city)}, "district": ${JSON.stringify(segments.district)} },`;
-  console.log(`  paste into meta:\n${block}`);
+  if (mod.meta.address !== undefined) {
+    console.log(`  meta.address already baked: ${JSON.stringify(value)} (splice skipped)`);
+    continue;
+  }
+  console.log(`  paste into meta (take the records page's wording over this hint when they differ):\n    "address": ${JSON.stringify(value)},`);
 
   if (!WRITE) continue;
-  if (/"address"/.test(text.slice(0, text.indexOf('"authors"')))) {
-    console.log("  !! meta.address already present — edit it by hand, this script only inserts");
-    continue;
-  }
   const anchor = text.match(/^(\s*"updatedAt": "[^"]*",)$/m);
   if (!anchor || text.split(anchor[1]).length !== 2) {
     console.log("  !! could not find a unique updatedAt line to splice after");
     continue;
   }
-  const spliced = text.replace(anchor[1], `${anchor[1]}\n${block}`);
+  const spliced = text.replace(anchor[1], `${anchor[1]}\n    "address": ${JSON.stringify(value)},`);
   writeFileSync(path, spliced);
   console.log("  written (targeted splice; the rest of the file is byte-identical)");
 }
@@ -100,9 +120,7 @@ async function amap(key, lat, lng) {
   }
   const c = answer.regeocode.addressComponent;
   return {
-    province: typeof c.province === "string" ? c.province : "",
     city: typeof c.city === "string" ? c.city : "",
-    district: typeof c.district === "string" ? c.district : "",
   };
 }
 
@@ -130,8 +148,6 @@ async function nominatim(lat, lng) {
   }
   const a = answer.address;
   return {
-    province: a.state ?? a.region ?? "",
     city: a.city ?? a.municipality ?? a.town ?? "",
-    district: a.county ?? "", // 直筒子市 has no county level: stays ""
   };
 }

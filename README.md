@@ -37,7 +37,7 @@ manifest.json             the index — maintained by the repository owner only
   "meta": {
     "school": "<school name as the server session spells it, e.g. the campus name>",
     "updatedAt": "2026-12-03",
-    "address": { "province": "…", "city": "…", "district": "…" },
+    "address": "…as the official records page shows it…",
     "authors": [{ "name": "…", "contact": "email or null", "role": "creator" }]
   },
   "policy": [ { "…": "runRuleModel fields, sex 0" }, { "…": "same shape, sex 1" } ],
@@ -53,15 +53,17 @@ manifest.json             the index — maintained by the repository owner only
 
 - `meta` is deliberately minimal: `updatedAt` is the only timestamp an app reads and shows;
   versions and provenance live in git (a PR per update, its ref appended to the manifest entry).
-- `meta.address` is the campus's administrative segments — `{province, city, district}`, the
-  reverse geocoder's answer for a point inside the fence (bake with `utils/bake-address.mjs`).
-  The segments name administrative divisions at province / prefecture-city / **county** level,
-  verbatim — except that a level with no administrative unit is the **empty string**: a 直筒子市
-  (中山、东莞 — prefecture cities with no county-level division) records `district: ""`, never a
-  town or street name. Why it is in the mod at all: the upload's `address` field is derived from
-  the runner's position in the official client, but a campus run's answer is the campus's own
-  segments — more constant than the mod's `policy` or `fence`, so it rides the mod and the client
-  reads `city` off it instead of reverse-geocoding per run.
+- `meta.address` is the campus's address **as one string, verbatim from the official client's
+  records page**: open 运动世界校园版 → 我的 → 运动记录 → any record of a run completed there,
+  and copy the address it shows — usually the prefecture-city name ("中山市"), possibly a
+  district or a full path for another city; whatever the page shows is what the server accepts,
+  because it is exactly what the official client uploaded for a scored run. Do not derive the
+  string from a map service: a geocoder's answer can differ in spelling or level from what the
+  official client writes, and the record page is the ground truth. (`utils/bake-address.mjs`
+  prints a geocoder hint as a cross-check only.) Why it is in the mod at all: the upload's
+  `address` field was the runner's position reverse-geocoded in the official client, but a
+  campus run's answer is the campus's own address — more constant than the mod's `policy` or
+  `fence` — so it rides the mod and the client reads it instead of geocoding per run.
 - `authors[].role` is `creator` (the mod's origin maintainer) or `contributor`. Questions about
   one mod go to its listed authors by email; a change to an existing mod is a PR that edits that
   file and adds the editor as a `contributor` author.
