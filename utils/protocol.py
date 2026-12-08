@@ -667,8 +667,18 @@ def solve_geetest() -> dict:
 # Mod assembly
 # ---------------------------------------------------------------------------
 
+# The published policy shape ("the consumer's rule view"). Slot keys the live
+# `runRuleModel` carries, in the order they map into the published object.
+RULE_MODEL_KEYS = (
+    "speedTop", "speedBottom", "stepTop", "stepBottom", "minRunTime",
+    "timeInterval", "validTime", "runningPauseTime", "unqualifiedRate",
+    "intervalStepModel", "speedStandard", "sequenceRule",
+    "freedomElectronicFence",
+)
+
+
 def policy_slot_index(sex) -> int:
-    """policy array is indexed by the server's sex value: 0 = female, 1 = male.
+    """distanceBandBySex is indexed by the server's sex value: 0 = female, 1 = male.
 
     user/info spells sex as 1 = male, 2 = female.
     """
@@ -677,6 +687,173 @@ def policy_slot_index(sex) -> int:
     if sex == 1:
         return 1
     raise ProtocolError(f"account sex field is {sex!r}; expected 1 (male) or 2 (female)")
+
+
+def _rule_number(rule: dict, key: str, default=None):
+    value = rule.get(key)
+    if value is None:
+        if default is None:
+            raise ProtocolError(f"runRuleModel is missing {key}")
+        return default
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise ProtocolError(f"runRuleModel.{key} is not a number: {value!r}")
+    return value
+
+
+def _clock_spans(rule: dict) -> list[list[str]]:
+    """`validTime` verbatim array of {start,end} objects -> [["HH:mm:ss", "HH:mm:ss"], …]."""
+    spans = rule.get("validTime")
+    if not isinstance(spans, list) or not spans:
+        raise ProtocolError("runRuleModel is missing validTime")
+    out = []
+    for span in spans:
+        if not isinstance(span, dict):
+            raise ProtocolError(f"validTime span is not an object: {span!r}")
+        start, end = span.get("start"), span.get("end")
+        if not isinstance(start, str) or not isinstance(end, str):
+            raise ProtocolError(f"validTime span is not {{\"start\",\"end\"}} strings: {span!r}")
+        out.append([start, end])
+    return out
+
+
+def _require_bool(value, label) -> bool:
+    if not isinstance(value, bool):
+        raise ProtocolError(f"{label} is not a boolean: {value!r}")
+    return value
+
+
+def build_policy(rules_by_sex: dict[int, dict], semester: list[str] | None) -> dict:
+    """Fold the live `runRuleModel` slots into the published policy object.
+
+    `rules_by_sex` maps the server's sex slot (0 female, 1 male) to its verbatim
+    `runRuleModel`. All campus-level fields are read from slot 0 and checked
+    equal against slot 1 — the two slots differ only in dayGoal/minDistance, and
+    a silent divergence would mean one slot's campus config was stale.
+
+    `semester` is the {"start","end"} date pair inherited from the mod's old
+    policy (`runModePolicy` does not carry it); it becomes `semesterWindows[0]`.
+    """
+    missing = [sex for sex in (0, 1) if sex not in rules_by_sex]
+    if missing:
+        raise ProtocolError(
+            f"no runRuleModel for sex slot(s) {missing} — both are required"
+        )
+    female, male = rules_by_sex[0], rules_by_sex[1]
+    for key in RULE_MODEL_KEYS:
+        if female.get(key) != male.get(key):
+            raise ProtocolError(
+                f"the two slots disagree on campus-level field {key!r}: "
+                f"{female.get(key)!r} != {male.get(key)!r}"
+            )
+    if female.get("freedomElectronicFence") not in (0, 1):
+        raise ProtocolError(
+            f"freedomElectronicFence is not 0/1: {female.get('freedomElectronicFence')!r}"
+        )
+    if female.get("sequenceRule") not in (0, 1):
+        raise ProtocolError(
+            f"sequenceRule is not 0/1: {female.get('sequenceRule')!r}"
+        )
+
+    bands = []
+    for rule in (female, male):
+        floor = _rule_number(rule, "minDistance")
+        cap = _rule_number(rule, "dayGoal")
+        if cap <= 0 or floor < 0 or floor >= cap:
+            raise ProtocolError(
+                f"distance band is not 0 <= minDistance < dayGoal: "
+                f"minDistance={floor}, dayGoal={cap}"
+            )
+        bands.append([floor, cap])
+
+    policy = {
+        # pace in min/km, ascending by number: [fastest, slowest]
+        "paceBand": [
+            _rule_number(female, "speedTop"),
+            _rule_number(female, "speedBottom"),
+        ],
+        # steps per minute, ascending: [floor, ceiling]
+        "cadenceBand": [
+            _rule_number(female, "stepBottom"),
+            _rule_number(female, "stepTop"),
+        ],
+        # metres per sex slot, ascending: [start threshold, daily cap]
+        "distanceBandBySex": bands,
+        "minRunSeconds": _rule_number(female, "minRunTime"),
+        "maxPauseSeconds": _rule_number(female, "runningPauseTime"),
+        "segmentSeconds": _rule_number(female, "timeInterval"),
+        "timeWindows": _clock_spans(female),
+        "semesterWindows": [semester] if semester else [],
+        "unqualifiedRate": _rule_number(female, "unqualifiedRate"),
+        "intervalStepModel": _rule_number(female, "intervalStepModel"),
+        "speedStandard": _rule_number(female, "speedStandard"),
+        "runMode": female["sequenceRule"],
+        "allowOutsideFence": female["freedomElectronicFence"] == 1,
+    }
+    validate_policy(policy)
+    return policy
+
+
+def validate_policy(policy) -> None:
+    """Fast-fail on any policy that does not match the published shape."""
+    if not isinstance(policy, dict):
+        raise ProtocolError("policy must be an object")
+    keys = list(policy)
+    expected = [
+        "paceBand", "cadenceBand", "distanceBandBySex", "minRunSeconds",
+        "maxPauseSeconds", "segmentSeconds", "timeWindows", "semesterWindows",
+        "unqualifiedRate", "intervalStepModel", "speedStandard", "runMode",
+        "allowOutsideFence",
+    ]
+    if keys != expected:
+        raise ProtocolError(
+            f"policy keys must be exactly {expected} in order, got {keys}"
+        )
+    bands = [("paceBand", "min/km"), ("cadenceBand", "steps/min")]
+    for name, unit in bands:
+        band = policy[name]
+        if (not isinstance(band, list) or len(band) != 2
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in band)):
+            raise ProtocolError(f"policy.{name} must be two numbers ({unit})")
+        if not 0 < band[0] < band[1]:
+            raise ProtocolError(f"policy.{name} must be ascending inside (0, ∞): {band!r}")
+    by_sex = policy["distanceBandBySex"]
+    if (not isinstance(by_sex, list) or len(by_sex) != 2
+            or not all(isinstance(band, list) and len(band) == 2 for band in by_sex)):
+        raise ProtocolError("policy.distanceBandBySex must be two [floor, cap] pairs")
+    for band in by_sex:
+        floor, cap = band
+        if (not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in band)
+                or cap <= 0 or floor < 0 or floor >= cap):
+            raise ProtocolError(f"distance band must be 0 <= floor < cap: {band!r}")
+    for name in ("minRunSeconds", "maxPauseSeconds", "segmentSeconds",
+                 "unqualifiedRate", "intervalStepModel", "speedStandard"):
+        value = policy[name]
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+            raise ProtocolError(f"policy.{name} must be a non-negative number: {value!r}")
+    windows = policy["timeWindows"]
+    if not isinstance(windows, list):
+        raise ProtocolError("policy.timeWindows must be an array")
+    for span in windows:
+        if (not isinstance(span, list) or len(span) != 2
+                or not all(isinstance(v, str) for v in span)):
+            raise ProtocolError(
+                f"policy.timeWindows spans must be [\"HH:mm:ss\", \"HH:mm:ss\"]: {span!r}"
+            )
+    semesters = policy["semesterWindows"]
+    if not isinstance(semesters, list):
+        raise ProtocolError("policy.semesterWindows must be an array")
+    for span in semesters:
+        if (not isinstance(span, list) or len(span) != 2
+                or not all(isinstance(v, str) for v in span)):
+            raise ProtocolError(
+                f"policy.semesterWindows spans must be [\"YYYY-MM-DD\", \"YYYY-MM-DD\"]: {span!r}"
+            )
+    if policy["runMode"] not in (0, 1):
+        raise ProtocolError(f"policy.runMode must be 0 or 1: {policy['runMode']!r}")
+    if not isinstance(policy["allowOutsideFence"], bool):
+        raise ProtocolError(
+            f"policy.allowOutsideFence must be a boolean: {policy['allowOutsideFence']!r}"
+        )
 
 
 def hash7(school: str) -> str:
@@ -748,8 +925,91 @@ def credential_is_valid(cred: dict) -> bool:
     return True
 
 
-def fresh_mod(school: str, policy: list[dict], fence: dict) -> dict:
+def diff_against_mod(live: dict, published: dict | None) -> dict:
+    """Compare a live pull with the published mod; report every field that changed.
+
+    `live` is the raw server data this tool consumes: `{"policy": <two-slot
+    runRuleModel dict keyed by sex slot>, "fence": <fetch_fence() output>}`.
+    `published` is the parsed mod document, or `None` when the mod does not
+    exist yet. The result is a plain report — no mutation, no writing — of the
+    form::
+
+        {
+          "isNewMod": bool,
+          "changed": bool,            # any diff at all (excluding semesterWindows,
+                                      # which the live pull can never carry)
+          "policy": [ {"key": "paceBand", "old": [2.17, 10.0], "new": [3.0, 10.0]},
+                       {"key": "distanceBandBySex[0][1]", "old": 5000.0, "new": 5500.0}, … ],
+          "fence": {"idChanged": bool, "pointCountChanged": bool, "pointsChanged": bool},
+        }
+
+    Leaf changes are listed flat with dotted paths so a caller (update.py's
+    notice, check.py's report, later ywa's user-facing checker) renders them
+    without re-walking the structure.
+    """
+    live_policy = build_policy(live["policy"], semester=None)
+    if published is None:
+        return {
+            "isNewMod": True,
+            "changed": True,
+            "policy": [{"key": key, "old": None, "new": value}
+                       for key, value in live_policy.items()],
+            "fence": {"idChanged": True, "pointCountChanged": True, "pointsChanged": True},
+        }
+
+    old_policy = published.get("policy")
+    if not isinstance(old_policy, dict):
+        raise ProtocolError("published mod's policy is not an object")
+
+    # semesterWindows never comes from the live side; neutralize it so an
+    # otherwise-unchanged mod does not report a phantom policy diff. The
+    # neutralized diff therefore never lists it.
+    old_policy = dict(old_policy, semesterWindows=[])
+    policy_changes = _leaf_diff(old_policy, live_policy, prefix="policy")
+
+    old_fence, new_fence = published.get("fence") or {}, live["fence"] or {}
+    old_points, new_points = old_fence.get("points"), new_fence.get("points")
+    fence_report = {
+        "idChanged": old_fence.get("id") != new_fence.get("id"),
+        "pointCountChanged": (
+            isinstance(old_points, list) and isinstance(new_points, list)
+            and len(old_points) != len(new_points)
+        ),
+        "pointsChanged": old_points != new_points,
+    }
+    return {
+        "isNewMod": False,
+        "changed": bool(policy_changes) or any(fence_report.values()),
+        "policy": policy_changes,
+        "fence": fence_report,
+    }
+
+
+def _leaf_diff(old, new, prefix: str) -> list[dict]:
+    """Flat leaf-level diff: dotted paths, old/new values, list length mismatches too."""
+    changes = []
+    if isinstance(old, dict) and isinstance(new, dict):
+        for key in sorted(set(old) | set(new)):
+            path = f"{prefix}.{key}"
+            if key not in old:
+                changes.append({"key": path, "old": None, "new": new[key]})
+            elif key not in new:
+                changes.append({"key": path, "old": old[key], "new": None})
+            else:
+                changes.extend(_leaf_diff(old[key], new[key], path))
+    elif isinstance(old, list) and isinstance(new, list):
+        if len(old) != len(new):
+            changes.append({"key": prefix, "old": f"{len(old)} items", "new": f"{len(new)} items"})
+        for i, (a, b) in enumerate(zip(old, new)):
+            changes.extend(_leaf_diff(a, b, f"{prefix}[{i}]"))
+    elif old != new:
+        changes.append({"key": prefix, "old": old, "new": new})
+    return changes
+
+
+def fresh_mod(school: str, policy: dict, fence: dict) -> dict:
     """Assemble a new skeleton from live pulls; manual fields stay empty."""
+    validate_policy(policy)
     return {
         "meta": {"school": school, "updatedAt": date.today().isoformat(), "authors": []},
         "policy": policy,
@@ -762,9 +1022,13 @@ def merge_update(existing: dict | None, fresh: dict, school: str) -> tuple[dict,
     """Fold a live pull into the existing mod, in place, returning (mod, changed).
 
     `roads`, `meta.authors` and an unchanged `updatedAt` are preserved. When
-    policy or fence differ, `updatedAt` is the fresh pull's date.
+    policy or fence differ, `updatedAt` is the fresh pull's date. The existing
+    mod's `semesterWindows` ride forward onto the fresh policy: the live
+    `runModePolicy` never carries the semester span, so it has no source except
+    the published file.
     """
     if existing is None:
+        validate_policy(fresh["policy"])
         return fresh, True
     if existing.get("meta", {}).get("school") != school:
         raise ProtocolError(
@@ -772,8 +1036,9 @@ def merge_update(existing: dict | None, fresh: dict, school: str) -> tuple[dict,
             f"is not {school!r}"
         )
     old_policy = existing.get("policy")
-    if not isinstance(old_policy, list) or len(old_policy) != 2:
-        raise ProtocolError("existing mod's policy is not a two-element array")
+    if not isinstance(old_policy, dict):
+        raise ProtocolError("existing mod's policy is not an object")
+    fresh["policy"]["semesterWindows"] = old_policy.get("semesterWindows") or []
     unchanged = (old_policy == fresh["policy"] and
                  existing.get("fence") == fresh["fence"])
 

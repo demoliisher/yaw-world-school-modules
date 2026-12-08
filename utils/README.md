@@ -14,22 +14,30 @@ terminal.
 2. **`update.py`** — check every saved session against `user/info`, then pull
    the live `runRuleModel` and geofence and write the mod to
    `../collected/<hash7>.json` (`<hash7>` = SHA-256 of the server-spelled
-   campus name, lower hex, first 7 chars).
+   campus name, lower hex, first 7 chars). Prints a field-level change list
+   before writing.
+3. **`check.py`** — the same pull, but writes nothing: reports whether the
+   published mod still matches the live server, one line per changed field
+   (`~ key: old -> new`). Exit code 0 = unchanged, 3 = changes found, 1 =
+   could not check. It is the algorithm prototype for the ywa in-app checker
+   (`protocol.diff_against_mod` — raw server data in, a plain change report
+   out; no writing, no mutation).
 
 ```bash
 cd utils
 python -X utf8 login.py     # prompt for account/password, store sessions
 python -X utf8 update.py    # prompt for runMode & fence id, write/update the mod
+python -X utf8 check.py     # report the live-vs-published diff, write nothing
 ```
 
 On a new mod, `roads` and `meta.authors` are empty (see
 [CONTRIBUTING.md](../CONTRIBUTING.md) for what to add before a PR). On an
-update, `roads`, `meta.authors` and each slot's `validDate` (the semester span,
-which `runModePolicy` does not carry) are kept. `meta.updatedAt` advances only
-when `policy` or `fence` actually changed; an unchanged run leaves the date
-alone. A missing gender's policy slot is inherited from the existing mod, or
-copied from the signed-in sex on a new file (with a notice) — log in with an
-account of the other sex to fill it properly.
+update, `roads`, `meta.authors` and `semesterWindows` (the season span, which
+`runModePolicy` does not carry) are kept. `meta.updatedAt` advances only when
+`policy` or `fence` actually changed; an unchanged run leaves the date alone.
+Both sex slots must be pullable — `update.py` refuses to run with only one
+sex's account, because the two slots' campus-level fields are cross-checked
+against each other before folding into the published policy object.
 
 `protocol.py` holds the shared crypto/request/merge layer (pure Python stdlib;
 the provenance is the verified 7.3.92 reference implementation). All JavaScript
@@ -40,8 +48,9 @@ Notes:
 
 - The server answers `runModePolicy` with error 11016 outside the school's
   valid run window (`validTime`, e.g. 06:00–21:00) — run `update.py` then.
-- One account per sex is needed for a complete two-slot `policy`; the login
-  step enforces same campus / different sexes for the two accounts.
+- One account per sex is needed: both slots feed the policy fold and the
+  cross-check; the login step enforces same campus / different sexes for the
+  two accounts.
 - Logging in twice within an hour on the same account trips the single-device
   guard (error 10121); wait out the cooldown or sign out on the other device.
 

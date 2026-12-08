@@ -40,7 +40,21 @@ manifest.json             the index — maintained by the repository owner only
     "address": "…as the official records page shows it…",
     "authors": [{ "name": "…", "contact": "email or null", "role": "creator" }]
   },
-  "policy": [ { "…": "runRuleModel fields, sex 0" }, { "…": "same shape, sex 1" } ],
+  "policy": {
+    "paceBand": [2.17, 10.0],
+    "cadenceBand": [60, 300],
+    "distanceBandBySex": [[1000, 5000.0], [1500, 8000.0]],
+    "minRunSeconds": 360,
+    "maxPauseSeconds": 900,
+    "segmentSeconds": 30,
+    "timeWindows": [["06:00:00", "21:00:00"]],
+    "semesterWindows": [["2026-09-15", "2026-12-27"]],
+    "unqualifiedRate": 30,
+    "intervalStepModel": 0,
+    "speedStandard": 900,
+    "runMode": 1,
+    "allowOutsideFence": false
+  },
   "fence": { "id": 1421, "points": [[lat, lng], "… GCJ-02"] },
   "roads": { "type": "FeatureCollection", "features": ["… GCJ-02, bare: type + features only"] }
 }
@@ -50,6 +64,33 @@ manifest.json             the index — maintained by the repository owner only
   list (the list length), and the field set is pinned by this document. A breaking change to the
   shape would be announced by the owner declaring which refs carry the new shape — no per-file
   number to maintain.
+
+- `policy` is the campus rule set **as the consumers read it** — one object, not a per-sex copy.
+  Its values come from the live `POST api/v70103/runModePolicy` (`runMode=1`)
+  `runRuleModel`, but the keys speak the consumer's vocabulary, not the server's; the two sexes
+  share every campus-level value (the updater cross-checks them between the two slots), so the
+  only per-sex data is `distanceBandBySex`. Array fields are positional; the positions are:
+
+  | key | carries | source field |
+  | --- | --- | --- |
+  | `paceBand` | pace `[fastest, slowest]` in min/km (ascending **by number** — the fastest pace is the smallest number) | `speedTop`, `speedBottom` |
+  | `cadenceBand` | cadence `[floor, ceiling]` in steps/minute | `stepBottom`, `stepTop` |
+  | `distanceBandBySex` | `[start threshold, daily cap]` in metres, **indexed by the server's `sex` value** (0 female, 1 male) | `minDistance`, `dayGoal` |
+  | `minRunSeconds` | shortest scored run, seconds | `minRunTime` |
+  | `maxPauseSeconds` | longest single pause inside one run session, seconds (beyond it the session settles what it has recorded) | `runningPauseTime` |
+  | `segmentSeconds` | analysis-segment length, seconds | `timeInterval` |
+  | `timeWindows` | scored-run clock windows, each `["HH:mm:ss", "HH:mm:ss"]` | `validTime` |
+  | `semesterWindows` | scored-run season spans, each `["YYYY-MM-DD", "YYYY-MM-DD"]`; **newest first** — consumers read `[0]`, older entries stay as history | the mod's own `validDate` (the server never sends a semester span) |
+  | `unqualifiedRate` | unqualified-segment percent threshold for `useMobilityTools` | `unqualifiedRate` |
+  | `intervalStepModel` | which segment states count as unqualified (`0` regular / `1` narrowed) | `intervalStepModel` |
+  | `speedStandard` | the exemption line applied when `intervalStepModel` is 1 | `speedStandard` |
+  | `runMode` | `1` sequential / `0` random checkpoints | `sequenceRule` |
+  | `allowOutsideFence` | whether the campus lets the runner leave the geofence | `freedomElectronicFence` (0/1 → boolean) |
+
+  Every interval is `["lower bound", "upper bound"]` ascending along its own axis (for
+  `paceBand`, along the min/km number line). `policy` is not a verbatim `runRuleModel` snapshot:
+  the server object carries more fields than this view, and `utils/protocol.py` folds what the
+  consumers read into the shape above.
 
 - `meta` is deliberately minimal: `updatedAt` is the only timestamp an app reads and shows;
   versions and provenance live in git (a PR per update, its ref appended to the manifest entry).
@@ -67,10 +108,8 @@ manifest.json             the index — maintained by the repository owner only
 - `authors[].role` is `creator` (the mod's origin maintainer) or `contributor`. Questions about
   one mod go to its listed authors by email; a change to an existing mod is a PR that edits that
   file and adds the editor as a `contributor` author.
-- `policy` is a **two-element array indexed by the server's `sex` value** — index 0 carries the
-  sex-0 (female) rule object, index 1 the sex-1 (male) one; each element is the server's
-  `runRuleModel` verbatim (units: pace min/km, steps per 10 s), current values only. Rule
-  history lives in git: pin an earlier ref from the manifest entry and read that commit's file.
+- Rule history lives in git: pin an earlier ref from the manifest entry and read that commit's
+  file.
 - `fence` is the run geofence (`api/v1/getGeoFenceForRun`, GCJ-02, latitude first).
 - `roads` is **original mod content, not a server snapshot** — the campus road network feeding
   yaw-world-protocol's navigation and run-simulation algorithms. It is embedded as a bare GeoJSON

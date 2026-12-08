@@ -33,14 +33,14 @@ Capture the values from a logged-in session of your school:
 
 | Field | Source | Notes |
 | --- | --- | --- |
-| `policy` | `POST api/v70103/runModePolicy` (`runMode=1`) | copy `runRuleModel` verbatim into the two array slots (index 0 = sex 0 female, index 1 = sex 1 male) by asking accounts of both sexes; current values only |
+| `policy` | `POST api/v70103/runModePolicy` (`runMode=1`) | fold both slots' `runRuleModel` into the published object — the shape in the README's "Mod file shape". You need accounts of **both sexes** (the campus-level fields are cross-checked between the slots; the updater refuses one-sex runs). Run `utils/update.py`: it pulls, folds and validates. Current values only |
 | `fence` | `POST api/v1/getGeoFenceForRun` | `id` + `points` as `[glat, glon]` pairs |
 | `roads` | **your own campus road network — original content, not a server snapshot**; it feeds yaw-world-protocol's navigation and run-simulation algorithms | **Bare GeoJSON FeatureCollection — only `type` and `features`**, no root-level metadata keys (`name`/`datum`/`source` are not read and must be omitted). **All coordinates GCJ-02**: centerlines as LineStrings, rings and plazas as Polygons with `traverse: ring|area`, gate-side stretches flagged `random_exclude` |
 | `meta.authors` | you | `name` required; `contact` an **email address** (or `null` if you prefer not to publish one); `role` is `creator` for the mod's origin maintainer, `contributor` for later editors |
 
 Validate before opening the PR: the file name equals the hash prefix of `school`, fence
-coordinates are inside your campus's GCJ-02 extent, and every field kept the server's unit
-(pace min/km, steps per 10 s).
+coordinates are inside your campus's GCJ-02 extent, and `policy` keeps the units pinned by the
+README (pace min/km, cadence steps/minute, distances metres).
 
 ## Updating an existing mod
 

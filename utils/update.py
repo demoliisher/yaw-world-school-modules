@@ -2,9 +2,10 @@
 """Update a school mod from stored sessions. No command-line args.
 
 Checks the credentials saved by login.py, then pulls the live `runRuleModel`
-and geofence and writes `collected/<hash7>.json`. On an update, `roads`,
-`meta.authors` and each slot's `validDate` are kept; `updatedAt` advances only
-when policy or fence changed.
+and geofence and writes `collected/<hash7>.json`. Both sex slots must be
+pullable (campus-level fields are cross-checked between them). On an update,
+`roads`, `meta.authors` and `semesterWindows` are kept; `updatedAt` advances
+only when policy or fence changed.
 """
 
 from __future__ import annotations
@@ -63,12 +64,14 @@ def main() -> int:
         fence_id = ask_int("Fence id (Enter = auto, give one if several): ", None)
 
         clients = [(cred, protocol.client_from_credential(cred)) for cred in creds]
-        policy: list[dict | None] = [None, None]
+        rules_by_sex: dict[int, dict] = {}
         for cred, client in clients:
             slot = protocol.policy_slot_index(cred["sex"])
+            if slot in rules_by_sex:
+                continue
             print(f"Fetching runModePolicy for slot {slot} ("
                   f"{'female' if slot == 0 else 'male'}) ...")
-            policy[slot] = client.fetch_run_rule_model(run_mode)
+            rules_by_sex[slot] = client.fetch_run_rule_model(run_mode)
 
         print("Fetching geofence ...")
         fence = clients[0][1].fetch_fence(fence_id)
@@ -81,33 +84,32 @@ def main() -> int:
             except (json.JSONDecodeError, OSError) as e:
                 raise protocol.ProtocolError(f"cannot read {target}: {e}") from e
 
-        # A missing gender's slot comes from the published mod when available;
-        # a fresh file with one account copies that account's rule, with notice.
-        if policy[0] is None and policy[1] is None:
-            raise protocol.ProtocolError("no policy could be fetched")
-        for slot in (0, 1):
-            if policy[slot] is None:
-                old = (existing or {}).get("policy", [None, None])[slot]
-                if isinstance(old, dict) and old:
-                    policy[slot] = old
-                    print(f"  policy[{slot}] kept from the existing mod — "
-                          "log in with the other sex to refresh it")
-                else:
-                    kept = next(p for p in policy if p is not None)
-                    policy[slot] = kept
-                    print(f"  policy[{slot}] copied from the signed-in sex — "
-                          "log in with the other sex to replace it")
+        # Both slots are required: campus-level fields are cross-checked across
+        # them, so one gender's account alone cannot refresh the policy.
+        missing = [slot for slot in (0, 1) if slot not in rules_by_sex]
+        if missing:
+            raise protocol.ProtocolError(
+                f"no live pull for sex slot(s) {missing} — log in with an "
+                "account of that sex (login.py) before updating")
 
-        # runModePolicy carries no semester span; keep the mod's `validDate`
-        # instead of dropping it on every refresh.
-        old_policy = (existing or {}).get("policy") or []
-        for slot in (0, 1):
-            old = old_policy[slot] if slot < len(old_policy) else None
-            if (isinstance(old, dict) and old.get("validDate")
-                    and policy[slot] is not None and "validDate" not in policy[slot]):
-                policy[slot]["validDate"] = old["validDate"]
-
+        # runModePolicy carries no semester span; the published mod's
+        # semesterWindows ride forward in merge_update.
+        policy = protocol.build_policy(rules_by_sex, semester=None)
         fresh = protocol.fresh_mod(school, policy, fence)
+
+        # The same diff engine check.py reports to the user, surfaced here so
+        # an update says exactly which field moved, not just "changed".
+        diff = protocol.diff_against_mod(
+            {"policy": rules_by_sex, "fence": fence}, existing)
+        if diff["changed"] and not diff["isNewMod"]:
+            print("changes against the published mod:")
+            for change in diff["policy"]:
+                key = change["key"].removeprefix("policy.")
+                print(f"  ~ {key}: {change['old']!r} -> {change['new']!r}")
+            if diff["fence"]["pointsChanged"]:
+                print(f"  ~ fence: id {diff['fence']['idChanged']}, "
+                      "point coordinates/count changed")
+
         mod, changed = protocol.merge_update(existing, fresh, school)
 
         protocol.DEFAULT_OUT.mkdir(parents=True, exist_ok=True)
@@ -120,9 +122,8 @@ def main() -> int:
         print(f"  meta.school : {school}  (hash prefix {protocol.hash7(school)})")
         print(f"  fence       : id {fence['id']}, {len(fence['points'])} points "
               "(refreshed)")
-        print(f"  policy[0/1] : " + " / ".join(
-            f"dayGoal {p.get('dayGoal')}, minDistance {p.get('minDistance')}"
-            for p in policy))
+        print("  distanceBandBySex: " + " / ".join(
+            f"[{band[0]}, {band[1]}]" for band in policy["distanceBandBySex"]))
         if existing is None:
             print("  mode        : new mod — roads/authors left empty")
         elif changed:
