@@ -118,6 +118,17 @@ manifest.json             the index — maintained by the repository owner only
   `FeatureCollection` — **only `type` and `features`, no root-level metadata** (no
   `name`/`datum`/`source` keys). Road centerlines are LineStrings, rings and plazas are Polygons
   with `traverse: ring|area`, gate-side stretches are flagged `random_exclude`.
+- `roads` properties are read by name; anything not listed here is ignored. Besides `desc`,
+  `traverse`, `run_direction`, `random_exclude` and the `crossing` marks, a feature may carry an
+  optional **`speed_factor`** — the running-simulator's pace multiplier for places where runners
+  go faster than the road default (a rubber track, a smooth promenade):
+  - Accepted on Polygons (`traverse: "area"` covers the interior; `traverse: "ring"` covers a
+    ±5 m band along the ring) and LineStrings (±5 m band along the line). Points ignore it.
+  - A number in **[1.0, 3.0]**; 1.0 is the road default, so the field only ever speeds runners
+    up. Where zones overlap, the fastest factor wins. Omitting it (or writing a non-number)
+    means 1.0 everywhere; a value outside the range is refused by the simulator, not clamped.
+  - Set it only where you are confident runners genuinely run faster there; the value shapes
+    the simulated record's pace profile on this campus.
 - **All coordinates are GCJ-02.** GeoJSON axis order (`[lon, lat]`) inside `roads`, `[lat, lng]`
   inside `fence` — matching the client's `GeoPoint` (latitude first) and GeoJSON (longitude
   first) respectively.

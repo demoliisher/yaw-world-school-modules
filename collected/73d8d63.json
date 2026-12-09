@@ -1,7 +1,7 @@
 {
   "meta": {
     "school": "广东药科大学 中山校区",
-    "updatedAt": "2026-12-14",
+    "updatedAt": "2026-12-10",
     "address": "中山市",
     "authors": [
       {
@@ -589,7 +589,8 @@
         "properties": {
           "desc": "田径场跑道",
           "traverse": "ring",
-          "run_direction": "ccw"
+          "run_direction": "ccw",
+          "speed_factor": 1.1
         }
       },
       {
