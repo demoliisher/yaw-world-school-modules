@@ -22,7 +22,9 @@ from pathlib import Path
 REPO = "demoliisher/yaw-world-school-modules"
 MANIFEST_PATH = f"/gh/{REPO}@main/manifest.json"
 PURGE_URL = "https://purge.jsdelivr.net" + MANIFEST_PATH
-CDN_URL = "https://cdn.jsdelivr.net" + MANIFEST_PATH
+# The clients' domain (README layout contract): the Cloudflare-only jsDelivr
+# variant, whose edge cache this purge does reach.
+CDN_URL = "https://testingcf.jsdelivr.net" + MANIFEST_PATH
 # The purge says "finished" before both providers have dropped the object.
 SETTLE_SECONDS = 3
 

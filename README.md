@@ -27,11 +27,13 @@ manifest.json             the index — maintained by the repository owner only
   `{"<hash7>": ["<ref1>", "<ref2>"], …}`. The **last ref serves the default**, earlier refs are
   the mod's history; the list length is the version number, and a client may pin any listed ref
   to read that version's file. Clients locate a mod as
-  `https://cdn.jsdelivr.net/gh/demoliisher/yaw-world-school-modules@<ref>/collected/<hash7>.json`.
+  `https://testingcf.jsdelivr.net/gh/demoliisher/yaw-world-school-modules@<ref>/collected/<hash7>.json`.
   The manifest is maintained by the repository owner only: after merging a PR, the owner appends
   the PR's merge ref (or creates the entry), pushes, and runs `utils/purge.py` — jsDelivr serves
   the `@main` manifest from an edge cache for up to 12 hours, and clients cannot see a new ref
-  until it is purged.
+  until it is purged. The **`testingcf` domain is the contract** (jsDelivr's Cloudflare-only
+  variant): the default `cdn` domain also routes mainland-China traffic to an edge provider the
+  purge cannot reach, and clients there keep reading a stale manifest for hours.
 
 ## Mod file shape
 
