@@ -32,7 +32,6 @@
 // No dependencies: Node ≥ 18, global fetch.
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
 
 const WRITE = process.argv.includes("--write");
@@ -46,10 +45,11 @@ for (const path of targets) {
   const text = readFileSync(path, "utf8");
   const mod = JSON.parse(text);
 
-  // The file name must be the sha256 prefix of meta.school (README layout contract).
-  const expect = createHash("sha256").update(mod.meta.school, "utf8").digest("hex").slice(0, 7);
-  if (!path.endsWith(`${expect}.json`)) {
-    console.log(`  !! file name does not match sha256("${mod.meta.school}").slice(0,7) = ${expect}`);
+  // The file does not name its campus; the file name's hash prefix is the only
+  // name→file binding, and the tools derive it from the session. Shape sanity
+  // only: the base name must be seven hex characters.
+  if (!/^[0-9a-f]{7}\.json$/.test(path.split("/").pop() ?? "")) {
+    console.log("  !! file name is not a 7-hex-char hash prefix — wrong place for a mod file");
     continue;
   }
 

@@ -110,7 +110,7 @@ def main() -> int:
                 print(f"  ~ fence: id {diff['fence']['idChanged']}, "
                       "point coordinates/count changed")
 
-        mod, changed = protocol.merge_update(existing, fresh, school)
+        mod, changed = protocol.merge_update(existing, fresh)
 
         protocol.DEFAULT_OUT.mkdir(parents=True, exist_ok=True)
         with open(target, "w", encoding="utf-8", newline="\n") as f:
@@ -119,7 +119,8 @@ def main() -> int:
 
         print()
         print(f"wrote {target}")
-        print(f"  meta.school : {school}  (hash prefix {protocol.hash7(school)})")
+        print(f"  campus      : {school}  (hash prefix {protocol.hash7(school)}; "
+              "the name is not written into the file)")
         print(f"  fence       : id {fence['id']}, {len(fence['points'])} points "
               "(refreshed)")
         print("  distanceBandBySex: " + " / ".join(

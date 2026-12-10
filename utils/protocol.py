@@ -857,6 +857,11 @@ def validate_policy(policy) -> None:
 
 
 def hash7(school: str) -> str:
+    """The mod's file name prefix: SHA-256 of the campus name verbatim, 7 hex chars.
+
+    The campus name is never written into the mod file — the file name's hash
+    prefix is the only name→file binding (README layout contract).
+    """
     return hashlib.sha256(school.encode("utf-8")).hexdigest()[:7]
 
 
@@ -1008,33 +1013,34 @@ def _leaf_diff(old, new, prefix: str) -> list[dict]:
 
 
 def fresh_mod(school: str, policy: dict, fence: dict) -> dict:
-    """Assemble a new skeleton from live pulls; manual fields stay empty."""
+    """Assemble a new skeleton from live pulls; manual fields stay empty.
+
+    `school` only names the campus to the caller (file name / console); the
+    published file never carries it — the name→hash binding lives in the file
+    name alone (README layout contract).
+    """
     validate_policy(policy)
     return {
-        "meta": {"school": school, "updatedAt": date.today().isoformat(), "authors": []},
+        "meta": {"updatedAt": date.today().isoformat(), "authors": []},
         "policy": policy,
         "fence": fence,
         "roads": {"type": "FeatureCollection", "features": []},
     }
 
 
-def merge_update(existing: dict | None, fresh: dict, school: str) -> tuple[dict, bool]:
+def merge_update(existing: dict | None, fresh: dict) -> tuple[dict, bool]:
     """Fold a live pull into the existing mod, in place, returning (mod, changed).
 
     `roads`, `meta.authors` and an unchanged `updatedAt` are preserved. When
     policy or fence differ, `updatedAt` is the fresh pull's date. The existing
     mod's `semesterWindows` ride forward onto the fresh policy: the live
     `runModePolicy` never carries the semester span, so it has no source except
-    the published file.
+    the published file. File identity is the hash-prefix file name, derived
+    from the same session the pull ran against — no in-file cross-check exists.
     """
     if existing is None:
         validate_policy(fresh["policy"])
         return fresh, True
-    if existing.get("meta", {}).get("school") != school:
-        raise ProtocolError(
-            f"existing mod's meta.school {existing.get('meta', {}).get('school')!r} "
-            f"is not {school!r}"
-        )
     old_policy = existing.get("policy")
     if not isinstance(old_policy, dict):
         raise ProtocolError("existing mod's policy is not an object")

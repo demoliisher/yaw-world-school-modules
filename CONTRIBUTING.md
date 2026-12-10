@@ -6,16 +6,17 @@ Thanks for publishing a school mod. The workflow is deliberately narrow:
 
 **Add exactly one new file: `collected/<hash7>.json`.** Nothing else.
 
-- `<hash7>` = the first 7 hex characters of SHA-256 (lowercase) of your mod's `meta.school` string,
+- `<hash7>` = the first 7 hex characters of SHA-256 (lowercase) of your campus's name,
   **verbatim** — the server's spelling exactly as it appears in the session: spaces, punctuation
   and case untouched, no folding, no normalization. The file name must equal that prefix; a
   mismatching file is rejected without review. Seven hex chars are plenty for a community-scale
-  collection; a collision (two campuses claiming one prefix) is resolved at review since every
-  mod carries its full `meta.school` string.
+  collection; a collision (two campuses claiming one prefix) is resolved by naming the campus in
+  the PR conversation, where the reviewer recomputes the hash. **The campus name itself never
+  enters the file** — the file is addressed by its hash alone.
 - One file per **campus** — the campus is the registration unit, so a school with several
   campuses publishes one mod per campus, each against the campus name exactly as the server
-  session spells it (the mod's `meta.school` field is that verbatim string, and its SHA-256 prefix
-  is what the file is named after).
+  session spells it (that name's SHA-256 prefix is what the file is named after; the name is not
+  written into the file).
 - Only `.json` suffixed files are accepted. No `schema` or version field in the file — a mod's
   version is its manifest ref list.
 
@@ -40,7 +41,8 @@ Capture the values from a logged-in session of your school:
 | `roads` | **your own campus road network — original content, not a server snapshot**; it feeds yaw-world-protocol's navigation and run-simulation algorithms | **Bare GeoJSON FeatureCollection — only `type` and `features`**, no root-level metadata keys (`name`/`datum`/`source` are not read and must be omitted). **All coordinates GCJ-02**: centerlines as LineStrings, rings and plazas as Polygons with `traverse: ring|area`, gate-side stretches flagged `random_exclude`. Optional per-feature `speed_factor` — see the README's "Roads properties" |
 | `meta.authors` | you | `name` required; `contact` an **email address** (or `null` if you prefer not to publish one); `role` is `creator` for the mod's origin maintainer, `contributor` for later editors |
 
-Validate before opening the PR: the file name equals the hash prefix of `school`, fence
+Validate before opening the PR: the file name equals the hash prefix of your campus's name (the
+utils compute it from the session), fence
 coordinates are inside your campus's GCJ-02 extent, and `policy` keeps the units pinned by the
 README (pace min/km, cadence steps/minute, distances metres).
 

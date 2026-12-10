@@ -15,13 +15,14 @@ collected/<hash7>.json    one mod per campus (see below)
 manifest.json             the index — maintained by the repository owner only
 ```
 
-- `<hash7>` = the first 7 hex characters of SHA-256 (lowercase) of the mod's `meta.school` string,
-  **verbatim** — the server's spelling exactly as it appears in the session: spaces, punctuation
-  and case untouched (case is irrelevant for Chinese school names anyway). No folding, no
-  normalization. The file name must equal that prefix; a mismatching file is rejected. Seven hex
-  chars = 28 bits: fine for a community-scale collection, and a collision means two campuses'
-  mod files claim one name — rejected at review, since every mod also carries its full `meta.school`
-  string.
+- `<hash7>` = the first 7 hex characters of SHA-256 (lowercase) of the campus name, **verbatim** —
+  the server's spelling exactly as it appears in the session: spaces, punctuation and case
+  untouched (case is irrelevant for Chinese school names anyway). No folding, no normalization.
+  The file name must equal that prefix; a mismatching file is rejected. **The campus name itself
+  never enters the file** — clients and the utils compute the name→hash binding from the session;
+  the file is addressed by its hash alone. Seven hex chars = 28 bits: fine for a community-scale
+  collection, and a collision means two campuses' mod files claim one name — the contributor names
+  the campus in the PR conversation and the reviewer recomputes the hash.
 - `manifest.json` maps each hash prefix to the refs its file has been changed in:
   `{"<hash7>": ["<ref1>", "<ref2>"], …}`. The **last ref serves the default**, earlier refs are
   the mod's history; the list length is the version number, and a client may pin any listed ref
@@ -37,7 +38,6 @@ manifest.json             the index — maintained by the repository owner only
 ```json
 {
   "meta": {
-    "school": "<school name as the server session spells it, e.g. the campus name>",
     "updatedAt": "2026-12-03",
     "address": "…as the official records page shows it…",
     "authors": [{ "name": "…", "contact": "email or null", "role": "creator" }]
