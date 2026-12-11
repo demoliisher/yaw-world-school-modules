@@ -589,7 +589,9 @@
           "desc": "田径场跑道",
           "traverse": "ring",
           "run_direction": "ccw",
-          "speed_factor": 1.1
+          "speed_factor": 1.1,
+          "lane_num": 8,
+          "lane_width": 1.22
         }
       },
       {
